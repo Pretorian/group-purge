@@ -1,0 +1,85 @@
+/**
+ * Facebook Member Deletion Script - Precision FIFO Mode
+ * Targets exact nested Confirm element provided.
+ */
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function runPrecisionDeletion() {
+    const rows = Array.from(document.querySelectorAll('div[role="listitem"]'));
+    const totalToScan = rows.length;
+    
+    let stats = {
+        deleted: 0,
+        errors: 0,
+        scanned: 0
+    };
+
+    console.log(`%c 🚀 PRECISION CLEANUP STARTING | FIFO Queue: ${totalToScan} `, 'background: #0084ff; color: white; font-weight: bold; padding: 4px;');
+
+    for (const row of rows) {
+        stats.scanned++;
+        const progress = ((stats.scanned / totalToScan) * 100).toFixed(1);
+        
+        console.log(`%c [Step 1/4] Member ${stats.scanned}/${totalToScan} (${progress}%) - Starting...`, 'color: #888');
+
+        try {
+            // STEP 1: Find "More" menu
+            const moreBtn = row.querySelector('div[aria-label*="More"], div[aria-label*="Edit"]');
+            if (!moreBtn) {
+                stats.errors++;
+                continue;
+            }
+
+            // STEP 2: Open Menu
+            moreBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            moreBtn.click();
+            await sleep(2000); 
+
+            // STEP 3: Click "Remove member"
+            const allSpans = document.querySelectorAll('span[dir="auto"]');
+            const removeOption = Array.from(allSpans).find(el => el.textContent.trim() === "Remove member");
+
+            if (removeOption) {
+                console.log("   [Step 3/4] Clicking 'Remove member'...");
+                (removeOption.closest('div[role="menuitem"]') || removeOption).click();
+                await sleep(2500); // Give modal extra time to render
+
+                // STEP 4: Targeted Search for your specific Confirm Element
+                // We look for the role="button" that has aria-label="Confirm" 
+                // and contains the text "Confirm"
+                const confirmButton = Array.from(document.querySelectorAll('div[role="button"][aria-label="Confirm"]'))
+                    .find(btn => btn.innerText.includes("Confirm") && btn.offsetParent !== null);
+
+                if (confirmButton) {
+                    console.log("%c   [Step 4/4] Precision Match: Clicking Confirm Button...", 'color: #4CAF50; font-weight: bold;');
+                    
+                    // Trigger click on the button container itself to ensure event fire
+                    confirmButton.click();
+                    
+                    stats.deleted++;
+                    console.log(`   ✅ Count: ${stats.deleted} | Scanned: ${stats.scanned}`);
+                } else {
+                    console.error("   [X] Error: Could not find the specific Confirm button in the modal.");
+                    document.body.click(); // Close modal to unstick
+                    stats.errors++;
+                }
+            } else {
+                console.warn("   [X] Error: 'Remove member' not found.");
+                document.body.click(); 
+                stats.errors++;
+            }
+
+        } catch (err) {
+            console.error(`   [Error] System crash on member ${stats.scanned}:`, err);
+            stats.errors++;
+        }
+
+        // Serial Delay (Cool-down)
+        await sleep(4000); 
+    }
+
+    console.log("%c --- SESSION COMPLETE --- ", 'background: #222; color: #fff; font-size: 14px; padding: 10px;');
+    console.table(stats);
+}
+
+runPrecisionDeletion();
